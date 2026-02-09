@@ -1,0 +1,136 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>System.Windows.Forms</AssemblyName>
+    <RootNamespace>System.Windows.Forms</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>618;612;809;649;169;108;114;162;67;CA1416</NoWarn>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    
+    <!-- Only include SDL3 backend, exclude platform-specific drivers -->
+    <DefineConstants>SDL3_ONLY</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Core shared files (local copies for standalone build) -->
+  <ItemGroup>
+    <Compile Include="Consts.cs" />
+    <Compile Include="MonoTODOAttribute.cs" />
+    <Compile Include="Accessibility.cs" />
+    <Compile Include="Assembly/AssemblyInfo.cs" />
+    <Compile Include="Assembly/Locale.cs" />
+  </ItemGroup>
+
+  <!-- System.Resources - excluded due to .NET Core incompatibilities -->
+  <!-- The Mono ResX handlers use BinaryFormatter which is not available in .NET Core -->
+  <!-- ResX support would need a complete reimplementation for .NET Core -->
+  <!--
+  <ItemGroup>
+    <Compile Include="System.Resources/*.cs" />
+  </ItemGroup>
+  -->
+
+  <!-- System.Windows.Forms.Design -->
+  <ItemGroup>
+    <Compile Include="System.Windows.Forms.Design/*.cs" />
+  </ItemGroup>
+
+  <!-- System.Windows.Forms.Internal -->
+  <ItemGroup>
+    <Compile Include="System.Windows.Forms.Internal/*.cs" />
+  </ItemGroup>
+
+  <!-- System.Windows.Forms.PropertyGridInternal -->
+  <ItemGroup>
+    <Compile Include="System.Windows.Forms.PropertyGridInternal/*.cs" />
+  </ItemGroup>
+
+  <!-- System.Windows.Forms.RTF (exclude test files) -->
+  <ItemGroup>
+    <Compile Include="System.Windows.Forms.RTF/*.cs" />
+    <Compile Remove="System.Windows.Forms.RTF/RtfTest.cs" />
+    <Compile Remove="System.Windows.Forms.RTF/test.cs" />
+  </ItemGroup>
+
+  <!-- System.Windows.Forms.Theming -->
+  <ItemGroup>
+    <Compile Include="System.Windows.Forms.Theming/**/*.cs" />
+  </ItemGroup>
+
+  <!-- System.Windows.Forms.Layout -->
+  <ItemGroup>
+    <Compile Include="System.Windows.Forms.Layout/*.cs" />
+  </ItemGroup>
+
+  <!-- System.Windows.Forms.VisualStyles -->
+  <ItemGroup>
+    <Compile Include="System.Windows.Forms.VisualStyles/*.cs" />
+  </ItemGroup>
+
+  <!-- System.Windows.Forms.WebBrowserDialogs -->
+  <ItemGroup>
+    <Compile Include="System.Windows.Forms.WebBrowserDialogs/*.cs" />
+  </ItemGroup>
+
+  <!-- SDL3 Backend -->
+  <ItemGroup>
+    <Compile Include="System.Windows.Forms.SDL3Internal/*.cs" />
+  </ItemGroup>
+
+  <!-- Main Windows Forms classes -->
+  <ItemGroup>
+    <Compile Include="System.Windows.Forms/*.cs" />
+    <!-- Exclude platform-specific drivers -->
+    <Compile Remove="System.Windows.Forms/XplatUIX11.cs" />
+    <Compile Remove="System.Windows.Forms/XplatUIX11GTK.cs" />
+    <Compile Remove="System.Windows.Forms/XplatUIWin32.cs" />
+    <Compile Remove="System.Windows.Forms/XplatUICarbon.cs" />
+    <!-- Exclude WebBrowser-related (requires Mono.WebBrowser) -->
+    <Compile Remove="System.Windows.Forms/HtmlDocument.cs" />
+    <Compile Remove="System.Windows.Forms/HtmlElement.cs" />
+    <Compile Remove="System.Windows.Forms/HtmlElementCollection.cs" />
+    <Compile Remove="System.Windows.Forms/HtmlElementEventArgs.cs" />
+    <Compile Remove="System.Windows.Forms/HtmlElementEventHandler.cs" />
+    <Compile Remove="System.Windows.Forms/HtmlHistory.cs" />
+    <Compile Remove="System.Windows.Forms/HtmlWindow.cs" />
+    <Compile Remove="System.Windows.Forms/HtmlWindowCollection.cs" />
+    <Compile Remove="System.Windows.Forms/WebBrowser.cs" />
+    <Compile Remove="System.Windows.Forms/WebBrowserBase.cs" />
+    <!-- Exclude X11/Win32-specific drag-drop -->
+    <Compile Remove="System.Windows.Forms/X11Dnd.cs" />
+    <Compile Remove="System.Windows.Forms/Win32DnD.cs" />
+    <Compile Remove="System.Windows.Forms/X11Keyboard.cs" />
+  </ItemGroup>
+
+  <!-- Embedded Resources -->
+  <ItemGroup>
+    <EmbeddedResource Include="resources/*.png" />
+    <EmbeddedResource Include="resources/*.ico" />
+    <EmbeddedResource Include="resources/*.bmp" />
+    <!-- Cursor resources with explicit LogicalName to match resource loading code -->
+    <EmbeddedResource Include="resources\NWSE.cur" LogicalName="NWSE.cur" />
+    <EmbeddedResource Include="resources\NESW.cur" LogicalName="NESW.cur" />
+    <EmbeddedResource Include="resources\SplitterNS.cur" LogicalName="SplitterNS.cur" />
+    <EmbeddedResource Include="resources\SplitterWE.cur" LogicalName="SplitterWE.cur" />
+    <EmbeddedResource Include="resources\DnDNo.cur" LogicalName="DnDNo.cur" />
+    <EmbeddedResource Include="resources\DnDCopy.cur" LogicalName="DnDCopy.cur" />
+    <EmbeddedResource Include="resources\DnDLink.cur" LogicalName="DnDLink.cur" />
+    <EmbeddedResource Include="resources\DnDMove.cur" LogicalName="DnDMove.cur" />
+    <!-- RESX files - will be automatically compiled to .resources and embedded -->
+    <EmbeddedResource Include="resources\System.Windows.Forms.resx" LogicalName="System.Windows.Forms.resources" />
+    <EmbeddedResource Include="resources\keyboards.resx" LogicalName="keyboards.resources" />
+  </ItemGroup>
+
+  <!-- References -->
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.0" />
+    <PackageReference Include="System.Security.Permissions" Version="8.0.0" />
+    <PackageReference Include="System.Resources.Extensions" Version="8.0.0" />
+  </ItemGroup>
+
+</Project>

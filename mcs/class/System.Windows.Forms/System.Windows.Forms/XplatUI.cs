@@ -92,7 +92,14 @@ namespace System.Windows.Forms {
 			// and try to register same class name we fail.
 //			default_class_name = "SWFClass" + System.Threading.Thread.GetDomainID ().ToString ();
 
-			if (RunningOnUnix) {
+#if SDL3_ONLY
+			// SDL3-only build - use SDL3 driver exclusively
+			driver = XplatUISDL3.GetInstance ();
+#else
+			// Check for SDL3 driver first (cross-platform)
+			if (Environment.GetEnvironmentVariable ("MONO_MWF_USE_SDL3") != null) {
+				driver = XplatUISDL3.GetInstance ();
+			} else if (RunningOnUnix) {
 				//if (Environment.GetEnvironmentVariable ("not_supported_MONO_MWF_USE_NEW_X11_BACKEND") != null) {
 				//        driver=XplatUIX11_new.GetInstance ();
 				//} else
@@ -124,6 +131,7 @@ namespace System.Windows.Forms {
 			} else {
 				driver=XplatUIWin32.GetInstance ();
 			}
+#endif
 
 			driver.InitializeDriver ();
 
@@ -141,6 +149,7 @@ namespace System.Windows.Forms {
 
 		public static bool RunningOnUnix {
 			get {
+				return true;
 				int p = (int) Environment.OSVersion.Platform;
 				
 				return (p == 4 || p == 6 || p == 128);
@@ -1222,7 +1231,9 @@ namespace System.Windows.Forms {
 		public delegate bool ObjectToClipboard (ref int type, object obj, out byte[] data);
 		#endregion	// Delegates
 
+#if !SDL3_ONLY
 		[DllImport ("libc")]
 		static extern int uname (IntPtr buf);
+#endif
 	}
 }

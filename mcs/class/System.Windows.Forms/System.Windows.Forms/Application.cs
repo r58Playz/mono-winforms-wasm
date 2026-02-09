@@ -39,6 +39,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Text;
 using System.Windows.Forms.VisualStyles;
 
@@ -150,6 +151,8 @@ namespace System.Windows.Forms
 		private static ToolStrip keyboard_capture;
 		private static VisualStyleState visual_style_state = VisualStyleState.ClientAndNonClientAreasEnabled;
 		static bool visual_styles_enabled;
+
+		public static Func<Func<bool>, Task> MainLoopRunner { get; set; }
 
 		private Application ()
 		{
@@ -700,6 +703,29 @@ namespace System.Windows.Forms
 				WindowsFormsSynchronizationContext.Uninstall ();
 		}
 
+		public static Task RunAsync ()
+		{
+			return RunAsync (new ApplicationContext ());
+		}
+
+		public static Task RunAsync (Form mainForm)
+		{
+			return RunAsync (new ApplicationContext (mainForm));
+		}
+
+		public static Task RunAsync (ApplicationContext context)
+		{
+			// If a sync context hasn't been created by now, create
+			// a default one
+			if (SynchronizationContext.Current == null)
+				SynchronizationContext.SetSynchronizationContext (new SynchronizationContext ());
+
+			if (MainLoopRunner == null)
+				throw new InvalidOperationException ("MainLoopRunner must be set before calling RunAsync");
+
+			return RunLoopAsync (false, context);
+		}
+
 		private static void DisableFormsForModalLoop (Queue toplevels, ApplicationContext context)
 		{
 			Form f;
@@ -970,6 +996,204 @@ namespace System.Windows.Forms
 
 			if (!Modal)
 				thread.Exit();
+		}
+
+		internal static async Task RunLoopAsync (bool Modal, ApplicationContext context)
+		{
+			Queue		toplevels;
+			MSG			msg;
+			Object		queue_id;
+			MWFThread	thread;
+			ApplicationContext previous_thread_context;
+			
+			thread = MWFThread.Current;
+
+			msg = new MSG();
+
+			if (context == null)
+				context = new ApplicationContext();
+		
+			previous_thread_context = thread.Context;
+			thread.Context = context;
+
+			if (context.MainForm != null) {
+				context.MainForm.is_modal = Modal;
+				context.MainForm.context = context;
+				context.MainForm.closing = false;
+				context.MainForm.Visible = true;
+				if (context.MainForm != null)
+					context.MainForm.Activate();
+			}
+
+			#if DebugRunLoop
+				Console.WriteLine("Entering RunLoopAsync(Modal={0}, Form={1})", Modal, context.MainForm != null ? context.MainForm.ToString() : "NULL");
+			#endif
+
+			if (Modal) {
+				toplevels = new Queue ();
+				DisableFormsForModalLoop (toplevels, context);
+				
+				if (context.MainForm != null) {
+					XplatUI.EnableWindow (context.MainForm.Handle, true);
+					XplatUI.SetModal(context.MainForm.Handle, true);
+				}
+			} else {
+				toplevels = null;
+			}
+
+			queue_id = XplatUI.StartLoop(Thread.CurrentThread);
+			thread.MessageLoop = true;
+
+			bool RunOneIteration()
+			{
+				if (!XplatUI.GetMessage(queue_id, ref msg, IntPtr.Zero, 0, 0))
+					return false;
+
+				Message m = Message.Create(msg.hwnd, (int)msg.message, msg.wParam, msg.lParam);
+				
+				if (Application.FilterMessage (ref m))
+					return true;
+					
+				switch((Msg)msg.message) {
+				case Msg.WM_KEYDOWN:
+				case Msg.WM_SYSKEYDOWN:
+				case Msg.WM_CHAR:
+				case Msg.WM_SYSCHAR:
+				case Msg.WM_KEYUP:
+				case Msg.WM_SYSKEYUP:
+					Control c = Control.FromHandle(msg.hwnd);
+
+					if (keyboard_capture != null) {
+						if ((Msg)m.Msg == Msg.WM_SYSKEYDOWN)
+							if (m.WParam.ToInt32() == (int)Keys.Menu) {
+								keyboard_capture.GetTopLevelToolStrip ().Dismiss (ToolStripDropDownCloseReason.Keyboard);
+								return true;
+							}
+
+						m.HWnd = keyboard_capture.Handle;
+
+						switch (keyboard_capture.PreProcessControlMessageInternal (ref m)) {
+							case PreProcessControlState.MessageProcessed:
+								return true;
+							case PreProcessControlState.MessageNeeded:
+							case PreProcessControlState.MessageNotNeeded:
+								if (((m.Msg == (int)Msg.WM_KEYDOWN || m.Msg == (int)Msg.WM_CHAR) && !keyboard_capture.ProcessControlMnemonic ((char)m.WParam))) {
+									if (c == null || !ControlOnToolStrip (c))
+										return true;
+									else
+										m.HWnd = msg.hwnd;
+								} else
+									return true;
+								
+								break;
+						}
+					}
+
+					if (((c != null) && c.PreProcessControlMessageInternal (ref m) != PreProcessControlState.MessageProcessed) ||
+						(c == null)) {
+						goto default;
+					} 
+					break;
+
+				case Msg.WM_LBUTTONDOWN:
+				case Msg.WM_MBUTTONDOWN:
+				case Msg.WM_RBUTTONDOWN:
+					if (keyboard_capture != null) {
+						Control c2 = Control.FromHandle (msg.hwnd);
+						var menuStrip = keyboard_capture.GetTopLevelToolStrip () as ToolStrip;
+
+						if (c2 == null) {
+							ToolStripManager.FireAppClicked ();
+							goto default;
+						}
+
+						if (Control.IsChild (keyboard_capture.Handle, msg.hwnd)) {
+							goto default;
+						}
+
+						Point c2_point = c2.PointToScreen (new Point (
+							(int)(short)(m.LParam.ToInt32() & 0xffff),
+							(int)(short)(m.LParam.ToInt32() >> 16)));
+						while (keyboard_capture != null && !keyboard_capture.ClientRectangle.Contains (keyboard_capture.PointToClient (c2_point))) {
+							keyboard_capture.Dismiss ();
+						}
+
+						var iter_OwnerItem = (c2 as ToolStripDropDown)?.OwnerItem;
+						while (iter_OwnerItem != null && iter_OwnerItem.Owner != menuStrip) {
+							iter_OwnerItem = iter_OwnerItem.OwnerItem;
+						}
+						var menuStripIsOwnerOf_c2 = (iter_OwnerItem != null);
+						
+						if (c2 != menuStrip && !menuStripIsOwnerOf_c2)
+							menuStrip.Dismiss ();
+					}
+					goto default;
+
+				case Msg.WM_QUIT:
+					return false;
+				default:
+					XplatUI.TranslateMessage (ref msg);
+					XplatUI.DispatchMessage (ref msg);
+					break;
+				}
+
+				if ((context.MainForm != null) && (!context.MainForm.IsHandleCreated))
+					return true;
+
+				if ((context.MainForm != null) && (context.MainForm.closing || (Modal && !context.MainForm.Visible))) {
+					if (!Modal) {
+						XplatUI.PostQuitMessage (0);
+					} else {
+						return false;
+					}
+				}
+
+				return true;
+			}
+
+			await MainLoopRunner(RunOneIteration);
+
+			#if DebugRunLoop
+				Console.WriteLine ("   RunLoopAsync loop left");
+			#endif
+
+			thread.MessageLoop = false;
+			XplatUI.EndLoop (Thread.CurrentThread);
+
+			if (Modal) {
+				Form old = context.MainForm;
+
+				context.MainForm = null;
+
+				EnableFormsForModalLoop (toplevels, context);
+				
+				if (old != null && old.IsHandleCreated) {
+					XplatUI.SetModal (old.Handle, false);
+				}
+				#if DebugRunLoop
+					Console.WriteLine ("   Done with the SetModal");
+				#endif
+				old.RaiseCloseEvents (true, false);
+				old.is_modal = false;
+			}
+
+			#if DebugRunLoop
+				Console.WriteLine ("Leaving RunLoopAsync(Modal={0}, Form={1})", Modal, context.MainForm != null ? context.MainForm.ToString() : "NULL");
+			#endif
+
+			if (context.MainForm != null) {
+				context.MainForm.context = null;
+				context.MainForm = null;
+			}
+
+			thread.Context = previous_thread_context;
+
+			if (!Modal)
+				thread.Exit();
+
+			// Reset the sync context back to the default
+			if (SynchronizationContext.Current is WindowsFormsSynchronizationContext)
+				WindowsFormsSynchronizationContext.Uninstall ();
 		}
 
 		#endregion	// Public Static Methods

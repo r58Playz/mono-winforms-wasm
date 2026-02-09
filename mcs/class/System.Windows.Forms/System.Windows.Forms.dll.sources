@@ -906,3 +906,7 @@ System.Windows.Forms.WebBrowserDialogs/AlertCheck.cs
 System.Windows.Forms.WebBrowserDialogs/ConfirmCheck.cs
 System.Windows.Forms.WebBrowserDialogs/Generic.cs
 System.Windows.Forms.WebBrowserDialogs/Prompt.cs
+
+# SDL3 Backend
+System.Windows.Forms.SDL3Internal/SDL3.cs
+System.Windows.Forms/XplatUISDL3.cs

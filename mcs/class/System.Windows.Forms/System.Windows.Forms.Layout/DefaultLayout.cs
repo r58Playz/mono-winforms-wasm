@@ -59,7 +59,10 @@ namespace System.Windows.Forms.Layout
 			Rectangle space = parent.DisplayRectangle;
 			IArrangedElement mdi = null;
 			
-			// Deal with docking; go through in reverse, MS docs say that lowest Z-order is closest to edge
+			// Two-pass layout: first dock Left/Right/Top/Bottom to reduce available space,
+			// then Fill controls get whatever space remains. This matches .NET behavior.
+			// Go through in reverse; lowest Z-order (first added) is closest to edge.
+			System.Collections.Generic.List<IArrangedElement> fill_children = null;
 			for (int i = controls.Count - 1; i >= 0; i--) {
 				IArrangedElement child = (IArrangedElement)controls[i];
 				Size child_size = child.Bounds.Size;
@@ -72,12 +75,16 @@ namespace System.Windows.Forms.Layout
 					mdi = child;
 					continue;
 				}
+
+				// Defer Fill until all edge-docked controls have reduced the space
+				if (child.Dock == DockStyle.Fill) {
+					if (fill_children == null)
+						fill_children = new System.Collections.Generic.List<IArrangedElement>();
+					fill_children.Add(child);
+					continue;
+				}
 				
 				switch (child.Dock) {
-				case DockStyle.None:
-					// Do nothing
-					break;
-
 				case DockStyle.Left:
 					if (child.AutoSize)
 						child_size = child.GetPreferredSize(new Size(0, space.Height));
@@ -107,11 +114,13 @@ namespace System.Windows.Forms.Layout
 					child.SetBounds (space.Left, space.Bottom - child_size.Height, space.Width, child_size.Height, BoundsSpecified.None);
 					space.Height -= child_size.Height;
 					break;
-					
-				case DockStyle.Fill:
-					child.SetBounds (space.Left, space.Top, space.Width, space.Height, BoundsSpecified.None);
-					break;
 				}
+			}
+
+			// Now apply Fill docking with the remaining space
+			if (fill_children != null) {
+				foreach (var child in fill_children)
+					child.SetBounds (space.Left, space.Top, space.Width, space.Height, BoundsSpecified.None);
 			}
 
 			// MdiClient gets whatever space is left

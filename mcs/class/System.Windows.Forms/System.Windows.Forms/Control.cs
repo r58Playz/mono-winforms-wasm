@@ -3593,7 +3593,11 @@ namespace System.Windows.Forms
 				foreach (Control c in Controls.GetAllControls ())
 					if (!c.Created && !c.IsDisposed)
 						c.CreateControl ();
-						
+
+				// Re-apply layout after all children have handles, so that
+				// docked/anchored children get correct bounds in the platform layer.
+				PerformLayout();
+					
 				OnCreateControl();
 			}
 		}
@@ -3602,7 +3606,12 @@ namespace System.Windows.Forms
 			if (!IsHandleCreated) {
 				this.CreateHandle();
 			}
+#if SDL3_ONLY
+			// SDL3 backend: Graphics.FromHwnd() is not implemented on non-Windows
+			return XplatUISDL3.CreateGraphicsForWindow(this.window.Handle);
+#else
 			return Graphics.FromHwnd(this.window.Handle);
+#endif
 		}
 
 		public DragDropEffects DoDragDrop(object data, DragDropEffects allowedEffects) {
